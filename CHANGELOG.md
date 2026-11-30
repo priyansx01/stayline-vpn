@@ -4,6 +4,9 @@ All notable changes to Stayline VPN are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- Android: swipe left or right anywhere on a screen to change tabs, or slide a finger along the bottom bar. Swiping left on a profile card still removes it.
+
 ## [0.2.1] - 2026-11-26
 
 ### Fixed

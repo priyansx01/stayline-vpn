@@ -11,9 +11,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -22,6 +20,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -30,11 +30,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -111,23 +109,22 @@ fun StaylineRoot(vm: AppViewModel) {
 
 @Composable
 private fun Main(vm: AppViewModel, settings: AppSettings) {
-    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    val pager = rememberPagerState { Tab.entries.size }
+    val scope = rememberCoroutineScope()
+    // Where the pager is heading, so the nav pill moves as soon as a swipe or tap commits.
+    val tab = Tab.entries[pager.targetPage]
     val editor = vm.editor
+    fun show(target: Tab) {
+        scope.launch { pager.animateScrollToPage(target.ordinal, animationSpec = Motion.gentle()) }
+    }
 
-    BackHandler(enabled = editor == null && tab != Tab.Home) { tab = Tab.Home }
+    BackHandler(enabled = editor == null && tab != Tab.Home) { show(Tab.Home) }
     BackHandler(enabled = editor != null) { vm.closeEditor() }
 
     Box(Modifier.fillMaxSize()) {
-        AnimatedContent(
-            tab,
-            transitionSpec = {
-                val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                (slideInHorizontally(Motion.gentle()) { it / 5 * direction } + fadeIn(tween(240))) togetherWith
-                    (slideOutHorizontally(Motion.gentle()) { -it / 5 * direction } + fadeOut(tween(160)))
-            },
-            label = "tab",
-        ) { current ->
-            when (current) {
+        // Swipe anywhere on a screen to move to the next tab.
+        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = editor == null) { page ->
+            when (Tab.entries[page]) {
                 Tab.Home -> HomeScreen(vm, settings)
                 Tab.Profiles -> ProfilesScreen(vm, settings)
                 Tab.Settings -> SettingsScreen(vm, settings)
@@ -140,7 +137,7 @@ private fun Main(vm: AppViewModel, settings: AppSettings) {
                 NavItem(Tab.Settings, "Settings", Glyphs.Sliders),
             ),
             selected = tab,
-            onSelect = { tab = it },
+            onSelect = ::show,
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
         )
         AnimatedVisibility(

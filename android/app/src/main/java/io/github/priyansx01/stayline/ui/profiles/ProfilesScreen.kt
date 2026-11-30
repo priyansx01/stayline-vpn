@@ -4,9 +4,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,6 +47,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -235,20 +238,31 @@ private fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit)
         Box(
             Modifier
                 .offset { IntOffset(offset.value.roundToInt(), 0) }
-                .draggable(
-                    state = rememberDraggableState { delta ->
-                        scope.launch { offset.snapTo((offset.value + delta).coerceIn(-limit, 0f)) }
-                    },
-                    orientation = Orientation.Horizontal,
-                    onDragStopped = {
-                        if (offset.value < -threshold) {
-                            offset.animateTo(-limit, tween(180))
-                            onDelete()
-                        } else {
-                            offset.animateTo(0f, Motion.snappy())
+                .pointerInput(limit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        // Only a drag to the left belongs to the card; one to the right is left to the tab pager.
+                        val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                            if (over < 0f || offset.value < 0f) {
+                                change.consume()
+                                scope.launch { offset.snapTo((offset.value + over).coerceIn(-limit, 0f)) }
+                            }
+                        } ?: return@awaitEachGesture
+                        horizontalDrag(drag.id) { change ->
+                            val delta = change.positionChange().x
+                            change.consume()
+                            scope.launch { offset.snapTo((offset.value + delta).coerceIn(-limit, 0f)) }
                         }
-                    },
-                ),
+                        scope.launch {
+                            if (offset.value < -threshold) {
+                                offset.animateTo(-limit, tween(180))
+                                onDelete()
+                            } else {
+                                offset.animateTo(0f, Motion.snappy())
+                            }
+                        }
+                    }
+                },
         ) { content() }
     }
 }
