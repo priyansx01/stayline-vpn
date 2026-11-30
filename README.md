@@ -49,7 +49,7 @@ See the [user guide](docs/user-guide.md) for details. If FortiClient is connecte
 
 ### Android
 
-Stayline is on its way to [F-Droid](https://f-droid.org) (submitted, awaiting review). Until then, install it from GitHub:
+Install it from GitHub. An [F-Droid](https://f-droid.org) listing is planned once the app meets F-Droid's three-month maintenance requirement.
 
 1. Download the APK for your phone from the [latest release](https://github.com/priyansx01/stayline-vpn/releases/latest): `stayline-<version>-arm64-v8a.apk` suits nearly every phone from the last several years; `armeabi-v7a` is for older 32-bit phones.
 2. Open it and allow installing from your browser or file manager when Android asks.
