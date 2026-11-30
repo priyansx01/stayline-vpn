@@ -19,15 +19,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -55,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,6 +71,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -84,6 +91,7 @@ import io.github.priyansx01.stayline.ui.theme.Stayline
 import io.github.priyansx01.stayline.ui.theme.TABULAR
 import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.math.abs
 
 /** A quiet surface with a hairline border. */
 @Composable
@@ -539,23 +547,80 @@ fun Banner(
 data class NavItem<T>(val value: T, val label: String, val icon: ImageVector)
 
 /**
- * A floating bar. The selected tab grows a label and an emerald pill
- * slides to sit behind it.
+ * A floating bar. The selected tab grows a label and an emerald pill sits
+ * behind it. Tap a tab, or slide a finger along the bar: the pill follows
+ * the finger with a tick at each tab, and lifting the finger opens it. A
+ * quick flick moves one tab.
  */
 @Composable
 fun <T> FloatingNav(items: List<NavItem<T>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val c = Stayline.colors
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val currentSelected by rememberUpdatedState(selected)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    // The tab under the finger while sliding; null when not sliding.
+    var preview by remember { mutableStateOf<Int?>(null) }
+    val shown = preview?.let { items[it].value } ?: selected
+
     Row(
         modifier
             .clip(CircleShape)
             .background(c.surface)
             .border(1.dp, c.outline, CircleShape)
+            .pointerInput(items) {
+                val flick = with(density) { FLICK_DISTANCE.toPx() }
+                val flickSpeed = with(density) { FLICK_SPEED.toPx() }
+                val velocity = VelocityTracker()
+                // Frozen at the start of a slide: the label growing on the
+                // highlighted tab must not move the boundaries under the finger.
+                var segment = 0f
+                var start = 0
+                var travelled = 0f
+                fun indexAt(x: Float) = (x / segment).toInt().coerceIn(0, items.lastIndex)
+                fun show(index: Int) {
+                    if (preview != index) {
+                        preview = index
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    }
+                }
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        segment = size.width.toFloat() / items.size
+                        start = items.indexOfFirst { it.value == currentSelected }.coerceAtLeast(0)
+                        travelled = 0f
+                        velocity.resetTracking()
+                        preview = start
+                        show(indexAt(offset.x))
+                    },
+                    onHorizontalDrag = { change, dx ->
+                        change.consume()
+                        travelled += dx
+                        velocity.addPosition(change.uptimeMillis, change.position)
+                        show(indexAt(change.position.x))
+                    },
+                    onDragEnd = {
+                        var target = preview ?: start
+                        // A flick that stayed on its tab moves one tab: fast, or
+                        // slower but far enough.
+                        val speed = velocity.calculateVelocity().x
+                        if (target == start && (abs(speed) > flickSpeed || abs(travelled) > flick)) {
+                            val direction = if (abs(speed) > flickSpeed) speed else travelled
+                            target = (start + if (direction > 0) 1 else -1).coerceIn(0, items.lastIndex)
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        }
+                        preview = null
+                        if (items[target].value != currentSelected) currentOnSelect(items[target].value)
+                    },
+                    onDragCancel = { preview = null },
+                )
+            }
             .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { item ->
-            val active = item.value == selected
+            val active = item.value == shown
             val background by animateColorAsState(if (active) c.emerald.base.copy(alpha = 0.16f) else Color.Transparent, Motion.gentle(), label = "nav-bg")
             val tint by animateColorAsState(if (active) c.emerald.base else c.muted, Motion.gentle(), label = "nav-tint")
             Row(
@@ -579,6 +644,10 @@ fun <T> FloatingNav(items: List<NavItem<T>>, selected: T, onSelect: (T) -> Unit,
         }
     }
 }
+
+/** A flick on the nav bar moves one tab if it is this fast, or travels this far. */
+private val FLICK_SPEED = 400.dp // per second
+private val FLICK_DISTANCE = 24.dp
 
 /** A sheet's title row with a close button. */
 @Composable
