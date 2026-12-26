@@ -33,12 +33,12 @@ stayline-net = { path = "crates/net" }
 stayline-session = { path = "crates/session" }
 
 # UI (tray)
-tray-icon = "0.26.0"
+tray-icon = "0.29.0"
 muda = "0.21.0"
 slint = "1.18.1"
 slint-build = "1.18.1"
 embed-resource = "3.0.11"
-tauri-winrt-notification = "0.8.1"
+tauri-winrt-notification = "0.9.0"
 
 # Async, TLS, HTTP
 tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync"] }
@@ -47,7 +47,7 @@ rustls = { version = "0.23.45", default-features = false, features = ["ring", "s
 webpki-roots = "1.0.9"
 native-tls = "0.2.18"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "cookies"] }
-quick-xml = "0.42.0"
+quick-xml = "0.43.0"
 url = "2.5.8"
 bytes = "1.12.1"
 sha2 = "0.11.0"
@@ -60,7 +60,7 @@ libc = "0.2.189"
 # Windows
 wintun = "0.5.1"
 windows-service = "0.8.1"
-windows = "0.62.2"
+windows = "0.101.0"
 
 # Common
 serde = { version = "1.0.229", features = ["derive"] }
